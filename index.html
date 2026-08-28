@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snake Game</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0d1117; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; font-family: 'Segoe UI', system-ui, sans-serif; color: #e6edf3; user-select: none; }
+    h1 { font-size: 2rem; letter-spacing: .15em; margin-bottom: .5rem; background: linear-gradient(90deg,#3fb950,#58a6ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    #scoreboard { display: flex; gap: 2.5rem; margin-bottom: 1.2rem; font-size: 1rem; color: #8b949e; }
+    #scoreboard span { font-weight: 700; color: #e6edf3; }
+    #game-container { position: relative; border: 2px solid #21262d; border-radius: 8px; overflow: hidden; box-shadow: 0 0 40px rgba(63,185,80,.15); }
+    canvas { display: block; background: #010409; }
+    #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(1,4,9,.88); backdrop-filter: blur(4px); transition: opacity .3s; }
+    #overlay.hidden { opacity: 0; pointer-events: none; }
+    #overlay h2 { font-size: 1.8rem; margin-bottom: .4rem; color: #58a6ff; }
+    #overlay p { color: #8b949e; margin-bottom: 1.4rem; font-size: .95rem; }
+    #overlay .final-score { font-size: 1.1rem; color: #3fb950; margin-bottom: 1.2rem; }
+    button { padding: .6rem 2rem; font-size: 1rem; font-weight: 600; background: #238636; color: #fff; border: none; border-radius: 6px; cursor: pointer; transition: background .2s; }
+    button:hover { background: #2ea043; }
+    #controls { margin-top: 1.2rem; font-size: .82rem; color: #484f58; text-align: center; line-height: 1.8; }
+    #level-bar { margin-top: .7rem; display: flex; align-items: center; gap: .6rem; font-size: .82rem; color: #484f58; }
+    .dots { display: flex; gap: 4px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #21262d; transition: background .3s; }
+    .dot.active { background: #3fb950; }
+  </style>
+</head>
+<body>
+<h1>SNAKE</h1>
+<div id="scoreboard">
+  <div>得分 <span id="score">0</span></div>
+  <div>最高 <span id="best">0</span></div>
+  <div>关卡 <span id="level">1</span></div>
+</div>
+<div id="game-container">
+  <canvas id="canvas" width="480" height="480"></canvas>
+  <div id="overlay">
+    <h2 id="overlay-title">贪吃蛇</h2>
+    <p id="overlay-sub">吃掉食物，不要碰墙或自己！</p>
+    <div class="final-score" id="final-score" style="display:none"></div>
+    <button id="start-btn">开始游戏</button>
+  </div>
+</div>
+<div id="level-bar">速度等级：<div class="dots" id="dots"></div></div>
+<div id="controls">方向键 / WASD 控制移动 &nbsp;·&nbsp; P 暂停 &nbsp;·&nbsp; 每得 5 分升一级</div>
+<script>
+const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+const COLS=24,ROWS=24,CELL=canvas.width/COLS;
+const SPEEDS=[180,150,120,100,85,72,60,50],MAX_LVL=SPEEDS.length;
+const C={head:'#3fb950',b1:'#2ea043',b2:'#238636',food:'#f85149',fg:'rgba(248,81,73,.35)',bonus:'#e3b341',bg:'rgba(227,179,65,.35)'};
+let snake,dir,nd,food,bonus,score,best=0,level,loop,paused,running;
+function init(){snake=[{x:12,y:12},{x:11,y:12},{x:10,y:12}];dir={x:1,y:0};nd={x:1,y:0};score=0;level=1;bonus=null;paused=false;running=true;updateUI();placeFood();scheduleBonusFood();clearInterval(loop);loop=setInterval(tick,SPEEDS[level-1]);}
+function rc(){return{x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)};}
+function free(c){return!snake.some(s=>s.x===c.x&&s.y===c.y)&&(!food||food.x!==c.x||food.y!==c.y)&&(!bonus||bonus.x!==c.x||bonus.y!==c.y);}
+function placeFood(){let c;do{c=rc();}while(!free(c));food=c;}
+let bt;
+function scheduleBonusFood(){clearTimeout(bt);bt=setTimeout(()=>{if(!running||paused)return scheduleBonusFood();let c;do{c=rc();}while(!free(c));bonus=c;bt=setTimeout(()=>{bonus=null;scheduleBonusFood();},8000);},10000+Math.random()*10000);}
+function tick(){if(paused||!running)return;dir={...nd};const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};if(h.x<0||h.x>=COLS||h.y<0||h.y>=ROWS||snake.some(s=>s.x===h.x&&s.y===h.y))return gameOver();snake.unshift(h);let grow=false;if(h.x===food.x&&h.y===food.y){score+=1;grow=true;placeFood();updateLevel();}else if(bonus&&h.x===bonus.x&&h.y===bonus.y){score+=3;bonus=null;grow=true;scheduleBonusFood();updateLevel();}if(!grow)snake.pop();updateUI();draw();}
+function updateLevel(){const nl=Math.min(MAX_LVL,1+Math.floor(score/5));if(nl!==level){level=nl;clearInterval(loop);loop=setInterval(tick,SPEEDS[level-1]);}}
+function updateUI(){document.getElementById('score').textContent=score;document.getElementById('level').textContent=level;if(score>best){best=score;document.getElementById('best').textContent=best;}const dots=document.getElementById('dots');dots.innerHTML='';for(let i=0;i<MAX_LVL;i++){const d=document.createElement('div');d.className='dot'+(i<level?' active':'');dots.appendChild(d);}}
+function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);grid();drawFood();if(bonus)drawBonus();drawSnake();}
+function grid(){ctx.strokeStyle='#0d1117';ctx.lineWidth=.5;for(let x=0;x<=COLS;x++){ctx.beginPath();ctx.moveTo(x*CELL,0);ctx.lineTo(x*CELL,canvas.height);ctx.stroke();}for(let y=0;y<=ROWS;y++){ctx.beginPath();ctx.moveTo(0,y*CELL);ctx.lineTo(canvas.width,y*CELL);ctx.stroke();}}
+function glow(x,y,color){const g=ctx.createRadialGradient((x+.5)*CELL,(y+.5)*CELL,2,(x+.5)*CELL,(y+.5)*CELL,CELL);g.addColorStop(0,color);g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(x*CELL-CELL,y*CELL-CELL,CELL*3,CELL*3);}
+function drawFood(){glow(food.x,food.y,C.fg);ctx.fillStyle=C.food;ctx.beginPath();ctx.arc((food.x+.5)*CELL,(food.y+.5)*CELL,CELL*.38,0,Math.PI*2);ctx.fill();}
+function drawBonus(){glow(bonus.x,bonus.y,C.bg);ctx.fillStyle=C.bonus;const cx=(bonus.x+.5)*CELL,cy=(bonus.y+.5)*CELL;ctx.beginPath();for(let i=0;i<10;i++){const r=i%2===0?CELL*.38:CELL*.18,a=i*Math.PI/5-Math.PI/2;i===0?ctx.moveTo(cx+r*Math.cos(a),cy+r*Math.sin(a)):ctx.lineTo(cx+r*Math.cos(a),cy+r*Math.sin(a));}ctx.closePath();ctx.fill();}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
+function drawSnake(){snake.forEach((seg,i)=>{ctx.fillStyle=i===0?C.head:i%2===0?C.b1:C.b2;rr(seg.x*CELL+1,seg.y*CELL+1,CELL-2,CELL-2,i===0?5:3);ctx.fill();if(i===0){ctx.fillStyle='#010409';const ex=dir.x===1?.65:dir.x===-1?.2:.35,ey=dir.y===1?.65:dir.y===-1?.2:.35,ex2=dir.x===1?.65:dir.x===-1?.2:.65,ey2=dir.y===1?.35:dir.y===-1?.65:.35;ctx.beginPath();ctx.arc(seg.x*CELL+ex*CELL,seg.y*CELL+ey*CELL,2.2,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(seg.x*CELL+ex2*CELL,seg.y*CELL+ey2*CELL,2.2,0,Math.PI*2);ctx.fill();}});}
+function gameOver(){running=false;clearInterval(loop);clearTimeout(bt);document.getElementById('overlay-title').textContent='游戏结束';document.getElementById('overlay-sub').textContent='';const fe=document.getElementById('final-score');fe.style.display='block';fe.textContent=`本局得分：${score}　最高分：${best}`;document.getElementById('start-btn').textContent='再来一局';document.getElementById('overlay').classList.remove('hidden');}
+const KM={ArrowUp:{x:0,y:-1},w:{x:0,y:-1},W:{x:0,y:-1},ArrowDown:{x:0,y:1},s:{x:0,y:1},S:{x:0,y:1},ArrowLeft:{x:-1,y:0},a:{x:-1,y:0},A:{x:-1,y:0},ArrowRight:{x:1,y:0},d:{x:1,y:0},D:{x:1,y:0}};
+document.addEventListener('keydown',e=>{if(e.key==='p'||e.key==='P'){if(running)paused=!paused;return;}const n=KM[e.key];if(!n)return;if(n.x===-dir.x&&n.y===-dir.y)return;nd=n;e.preventDefault();});
+let ts=null;
+canvas.addEventListener('touchstart',e=>{ts={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:true});
+canvas.addEventListener('touchend',e=>{if(!ts)return;const dx=e.changedTouches[0].clientX-ts.x,dy=e.changedTouches[0].clientY-ts.y;ts=null;if(Math.abs(dx)<10&&Math.abs(dy)<10)return;let n=Math.abs(dx)>Math.abs(dy)?(dx>0?{x:1,y:0}:{x:-1,y:0}):(dy>0?{x:0,y:1}:{x:0,y:-1});if(n.x===-dir.x&&n.y===-dir.y)return;nd=n;},{passive:true});
+document.getElementById('start-btn').addEventListener('click',()=>{document.getElementById('overlay').classList.add('hidden');document.getElementById('final-score').style.display='none';document.getElementById('overlay-title').textContent='贪吃蛇';document.getElementById('overlay-sub').textContent='吃掉食物，不要碰墙或自己！';document.getElementById('start-btn').textContent='开始游戏';init();draw();});
+draw();
+</script>
+</body>
+</html>
